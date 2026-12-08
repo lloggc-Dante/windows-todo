@@ -52,6 +52,7 @@ describe('Windows installer configuration', () => {
     expect(config.nsis.installerIcon).toBe('build/icon.ico')
     expect(config.nsis.uninstallerIcon).toBe('build/icon.ico')
     expect(config.extraResources).toContainEqual({ from: 'assets/icon.png', to: 'icon.png' })
+    expect(config.extraResources).toContainEqual({ from: 'build/icon.ico', to: 'icon.ico' })
     const icon = readFileSync('build/icon.ico')
     expect(icon.readUInt16LE(0)).toBe(0)
     expect(icon.readUInt16LE(2)).toBe(1)

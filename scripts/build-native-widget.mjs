@@ -12,6 +12,7 @@ const references = [
   'mscorlib.dll',
   'System.dll',
   'System.Core.dll',
+  'System.Drawing.dll',
   'System.Runtime.Serialization.dll',
   'System.Web.Extensions.dll',
   'System.Xaml.dll',
@@ -32,6 +33,7 @@ const sources = readdirSync(sourceDirectory)
 mkdirSync(outputDirectory, { recursive: true })
 const result = spawnSync(compiler, [
   '/nologo',
+  '/unsafe',
   '/target:winexe',
   '/platform:x64',
   `/win32icon:${join(root, 'build/icon.ico')}`,

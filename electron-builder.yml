@@ -13,6 +13,8 @@ extraResources:
     to: native-widget
   - from: assets/icon.png
     to: icon.png
+  - from: build/icon.ico
+    to: icon.ico
 npmRebuild: true
 win:
   icon: build/icon.ico

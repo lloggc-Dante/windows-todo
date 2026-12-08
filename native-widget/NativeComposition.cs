@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Shell;
 
 namespace LightTodo.Widget
@@ -72,7 +73,38 @@ namespace LightTodo.Widget
         [DllImport("user32.dll")]
         private static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
 
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowDisplayAffinity(IntPtr hwnd, uint affinity);
+
         public static void Prepare(Window window)
+        {
+            if (!window.AllowsTransparency)
+            WindowChrome.SetWindowChrome(window, new WindowChrome
+            {
+                GlassFrameThickness = new Thickness(0),
+                CaptionHeight = 0,
+                UseAeroCaptionButtons = false,
+                ResizeBorderThickness = new Thickness(0),
+            });
+            window.SizeChanged += delegate { if (!window.AllowsTransparency) ApplyWindowRegion(window); };
+            window.DpiChanged += delegate { if (!window.AllowsTransparency) ApplyWindowRegion(window); };
+        }
+
+        public static void ApplyClip(Window window)
+        {
+            var hwnd = new WindowInteropHelper(window).Handle;
+            var source = HwndSource.FromHwnd(hwnd);
+            if (source != null && source.CompositionTarget != null)
+                source.CompositionTarget.BackgroundColor = Colors.Transparent;
+            var corner = DwmwcpDoNotRound;
+            DwmSetWindowAttribute(hwnd, DwmwaWindowCornerPreference, ref corner, sizeof(int));
+            var border = -2;
+            DwmSetWindowAttribute(hwnd, 34, ref border, sizeof(int));
+            SetWindowRgn(hwnd, IntPtr.Zero, true);
+            SetWindowDisplayAffinity(hwnd, 0x11);
+        }
+
+        public static bool Configure(Window window)
         {
             WindowChrome.SetWindowChrome(window, new WindowChrome
             {
@@ -81,12 +113,6 @@ namespace LightTodo.Widget
                 UseAeroCaptionButtons = false,
                 ResizeBorderThickness = new Thickness(0),
             });
-            window.SizeChanged += delegate { ApplyWindowRegion(window); };
-            window.DpiChanged += delegate { ApplyWindowRegion(window); };
-        }
-
-        public static bool Configure(Window window)
-        {
             var hwnd = new WindowInteropHelper(window).Handle;
             ApplyWindowRegion(window);
             return TryApply(hwnd);

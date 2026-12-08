@@ -23,6 +23,9 @@ function startApplication(): void {
   const iconPath = app.isPackaged
     ? join(process.resourcesPath, 'icon.png')
     : join(process.cwd(), 'assets', 'icon.png')
+  const windowIconPath = app.isPackaged
+    ? join(process.resourcesPath, 'icon.ico')
+    : join(process.cwd(), 'build', 'icon.ico')
   const window = new BrowserWindow({
     width: 1100,
     height: 720,
@@ -30,7 +33,7 @@ function startApplication(): void {
     minHeight: 520,
     show: false,
     frame: false,
-    icon: iconPath,
+    icon: windowIconPath,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

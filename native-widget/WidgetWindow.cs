@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
 using System.IO;
@@ -30,12 +31,13 @@ namespace LightTodo.Widget
         private Point resizeOrigin;
         private double resizeWidth;
         private bool shuttingDown;
+        private readonly Image backdropImage = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false };
 
         public WidgetWindow()
         {
             Title = "轻待办 · 原生贴片";
             WindowStyle = WindowStyle.None;
-            AllowsTransparency = false;
+            AllowsTransparency = true;
             Background = Brushes.Transparent;
             Topmost = false;
             ShowInTaskbar = false;
@@ -49,14 +51,15 @@ namespace LightTodo.Widget
             BuildWindow();
             SourceInitialized += delegate
             {
-                if (!NativeComposition.Configure(this))
-                    Protocol.WriteEvent(new EventDto { Type = "error", Message = "当前系统无法启用原生玻璃合成" });
+                NativeComposition.ApplyClip(this);
+                RoundedBackdrop.Start(this, backdropImage);
                 Protocol.WriteEvent(new EventDto { Type = "ready" });
             };
             LocationChanged += delegate { listPopup.IsOpen = false; };
             Deactivated += delegate { listPopup.IsOpen = false; };
             Closing += delegate
             {
+                RoundedBackdrop.Stop();
                 if (!shuttingDown) Protocol.WriteEvent(new EventDto { Type = "hide" });
             };
             Dispatcher.BeginInvoke(new Action(ReadCommands), DispatcherPriority.Background);
@@ -66,6 +69,18 @@ namespace LightTodo.Widget
         {
             var root = new Grid();
             root.PreviewMouseLeftButtonDown += BeginWindowDrag;
+            root.SizeChanged += delegate
+            {
+                root.Clip = new RectangleGeometry(new Rect(0, 0, root.ActualWidth, root.ActualHeight), 26, 26);
+            };
+            var backdrop = new Border
+            {
+                CornerRadius = new CornerRadius(26),
+                IsHitTestVisible = false,
+                ClipToBounds = true,
+                Child = backdropImage,
+            };
+            root.Children.Add(backdrop);
             var shell = new Border
             {
                 CornerRadius = new CornerRadius(26),
