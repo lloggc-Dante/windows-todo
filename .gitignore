@@ -3,6 +3,7 @@ dist/
 out/
 release/
 .cache/
+.worktrees/
 native-widget/bin/
 coverage/
 playwright-report/
