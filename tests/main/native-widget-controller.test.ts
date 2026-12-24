@@ -51,7 +51,7 @@ function makeTask(id: string, title: string): Task {
   }
 }
 
-function setup() {
+function setup(options: { scheduleRestart?: (callback: () => void) => void } = {}) {
   const store = new FakeStore()
   const processes: FakeProcess[] = []
   const displays = [
@@ -80,6 +80,7 @@ function setup() {
     openMain,
     broadcast,
     reschedule,
+    ...options,
   })
   controller.initialize()
   return { controller, store, processes, broadcast, reschedule, openMain }
@@ -186,5 +187,80 @@ describe('NativeWidgetController', () => {
     controller.allowQuit()
     expect(processes[0].commands().at(-1)?.type).toBe('shutdown')
     expect(processes[0].killed).toBe(true)
+  })
+
+  it('keeps the visibility preference and delays recreation after an unexpected exit', () => {
+    const restarts: Array<() => void> = []
+    const { controller, store, processes } = setup({ scheduleRestart: callback => restarts.push(callback) })
+    controller.show()
+    processes[0].emit('exit')
+    expect(store.getSetting('widgetVisible')).toBe('true')
+    expect(processes).toHaveLength(1)
+    expect(restarts).toHaveLength(1)
+    restarts[0]()
+    expect(processes).toHaveLength(2)
+    processes[1].emitLine({ type: 'ready' })
+    expect(processes[1].commands().map(command => command.type)).toEqual(['init', 'visibility'])
+  })
+
+  it('recreates at most once and allows manual show to retry after repeated exits', () => {
+    const restarts: Array<() => void> = []
+    const { controller, store, processes } = setup({ scheduleRestart: callback => restarts.push(callback) })
+    controller.show()
+    processes[0].emit('exit')
+    expect(restarts).toHaveLength(1)
+    restarts[0]()
+    processes[1].emit('exit')
+    expect(store.getSetting('widgetVisible')).toBe('true')
+    expect(restarts).toHaveLength(1)
+    expect(processes).toHaveLength(2)
+    controller.show()
+    expect(processes).toHaveLength(3)
+  })
+
+  it('does not schedule recreation after a manual hide', () => {
+    const restarts: Array<() => void> = []
+    const { controller, processes } = setup({ scheduleRestart: callback => restarts.push(callback) })
+    controller.show()
+    controller.hide()
+    processes[0].emit('exit')
+    expect(restarts).toHaveLength(0)
+    expect(processes).toHaveLength(1)
+  })
+
+  it('ignores a stale restart callback after a manual hide', () => {
+    const restarts: Array<() => void> = []
+    const { controller, store, processes } = setup({ scheduleRestart: callback => restarts.push(callback) })
+    controller.show()
+    processes[0].emit('exit')
+    expect(restarts).toHaveLength(1)
+    controller.hide()
+    restarts[0]()
+    expect(store.getSetting('widgetVisible')).toBe('false')
+    expect(processes).toHaveLength(1)
+  })
+
+  it('ignores a stale restart callback after allowQuit', () => {
+    const restarts: Array<() => void> = []
+    const { controller, store, processes } = setup({ scheduleRestart: callback => restarts.push(callback) })
+    controller.show()
+    processes[0].emit('exit')
+    expect(restarts).toHaveLength(1)
+    controller.allowQuit()
+    restarts[0]()
+    expect(store.getSetting('widgetVisible')).toBe('true')
+    expect(processes).toHaveLength(1)
+  })
+
+  it('ignores a stale restart callback after a manual show', () => {
+    const restarts: Array<() => void> = []
+    const { controller, processes } = setup({ scheduleRestart: callback => restarts.push(callback) })
+    controller.show()
+    processes[0].emit('exit')
+    expect(restarts).toHaveLength(1)
+    controller.show()
+    expect(processes).toHaveLength(2)
+    restarts[0]()
+    expect(processes).toHaveLength(2)
   })
 })

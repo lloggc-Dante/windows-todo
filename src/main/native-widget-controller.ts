@@ -37,6 +37,7 @@ export interface NativeWidgetControllerOptions {
   screen: ScreenService
   enabled?: boolean
   createProcess(): NativeWidgetProcess
+  scheduleRestart?: (callback: () => void) => void
   openMain(): void
   broadcast(): void
   reschedule(): Promise<void>
@@ -46,6 +47,8 @@ export class NativeWidgetController {
   private process: NativeWidgetProcess | undefined
   private ready = false
   private quitting = false
+  private restartAttempts = 0
+  private restartGeneration = 0
   private inputBuffer = ''
   private position: WidgetPosition
 
@@ -63,12 +66,15 @@ export class NativeWidgetController {
   show(inactive = false): void {
     void inactive
     if (this.options.enabled === false) return
+    this.restartAttempts = 0
+    this.restartGeneration += 1
     this.options.settings.setSetting('widgetVisible', 'true')
     if (!this.process) this.createProcess()
     if (this.ready) this.send({ type: 'visibility', visible: true })
   }
 
   hide(): void {
+    this.restartGeneration += 1
     this.options.settings.setSetting('widgetVisible', 'false')
     this.send({ type: 'visibility', visible: false })
   }
@@ -85,6 +91,7 @@ export class NativeWidgetController {
 
   allowQuit(): void {
     this.quitting = true
+    this.restartGeneration += 1
     this.send({ type: 'shutdown' })
     this.process?.kill()
     this.process = undefined
@@ -110,8 +117,21 @@ export class NativeWidgetController {
       this.ready = false
       this.inputBuffer = ''
       if (!this.quitting && this.options.settings.getSetting('widgetVisible') !== 'false') {
-        this.options.settings.setSetting('widgetVisible', 'false')
         console.error('原生贴片进程已退出')
+        if (this.restartAttempts >= 1) return
+        this.restartAttempts += 1
+        const generation = ++this.restartGeneration
+        const restart = (): void => {
+          if (
+            generation !== this.restartGeneration
+            || this.quitting
+            || this.process
+            || this.options.settings.getSetting('widgetVisible') === 'false'
+          ) return
+          this.createProcess()
+        }
+        if (this.options.scheduleRestart) this.options.scheduleRestart(restart)
+        else setTimeout(restart, 1000)
       }
     })
   }
