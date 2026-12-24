@@ -52,6 +52,7 @@ namespace LightTodo.Widget
                 if (Geometry.ResizeWidth(360, 60) != 420) return 1;
                 NativeComposition.SelfTest();
                 if (NativeComposition.TryApply(IntPtr.Zero)) return 1;
+                BackdropTests.Run();
                 var buttonContent = new TextBlock { Text = "按钮文字" };
                 var button = new Button { Content = buttonContent };
                 var textBox = new TextBox();

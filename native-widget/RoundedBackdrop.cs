@@ -25,9 +25,17 @@ namespace LightTodo.Widget
         }
 
         private static readonly object Gate = new object();
+        private static readonly object LifecycleGate = new object();
         private static Thread worker;
+        private static AutoResetEvent wakeSignal;
+        private static Window owner;
         private static int running;
+        private static int visible;
+        private static int generation;
         private static int posted;
+        private static int publishedFrames;
+        private static int timerBeginCalls;
+        private static int timerEndCalls;
         private static byte[] pixels;
         private static byte[] scratch;
         private static byte[] blurTemp;
@@ -52,33 +60,138 @@ namespace LightTodo.Widget
 
         public static void Start(Window window, System.Windows.Controls.Image target)
         {
-            if (Interlocked.CompareExchange(ref running, 1, 0) != 0) return;
-            timeBeginPeriod(1);
-            var hwnd = new WindowInteropHelper(window).Handle;
-            var dispatcher = window.Dispatcher;
-            worker = new Thread(delegate () { Loop(hwnd, target, dispatcher); });
-            worker.IsBackground = true;
-            worker.Priority = ThreadPriority.AboveNormal;
-            worker.Start();
+            lock (LifecycleGate)
+            {
+                if (Thread.VolatileRead(ref running) == 1) return;
+                generation++;
+                Interlocked.Exchange(ref posted, 0);
+                Interlocked.Exchange(ref publishedFrames, 0);
+                Interlocked.Exchange(ref timerBeginCalls, 0);
+                Interlocked.Exchange(ref timerEndCalls, 0);
+                lock (Gate) frameReady = false;
+                bitmap = null;
+                owner = window;
+                Interlocked.Exchange(ref visible, window.IsVisible ? 1 : 0);
+                wakeSignal = new AutoResetEvent(false);
+                var hwnd = new WindowInteropHelper(window).Handle;
+                var dispatcher = window.Dispatcher;
+                var session = generation;
+                worker = new Thread(delegate () { Loop(hwnd, target, dispatcher, session); });
+                worker.IsBackground = true;
+                worker.Priority = ThreadPriority.AboveNormal;
+                window.IsVisibleChanged += OnWindowVisibilityChanged;
+                Interlocked.Exchange(ref running, 1);
+                try
+                {
+                    worker.Start();
+                }
+                catch
+                {
+                    Interlocked.Exchange(ref running, 0);
+                    window.IsVisibleChanged -= OnWindowVisibilityChanged;
+                    owner = null;
+                    wakeSignal.Dispose();
+                    wakeSignal = null;
+                    worker = null;
+                    throw;
+                }
+            }
         }
 
         public static void Stop()
         {
-            Interlocked.Exchange(ref running, 0);
-            timeEndPeriod(1);
+            lock (LifecycleGate)
+            {
+                Interlocked.Exchange(ref running, 0);
+                Interlocked.Exchange(ref visible, 0);
+                generation++;
+                Interlocked.Exchange(ref posted, 0);
+                if (owner != null) owner.IsVisibleChanged -= OnWindowVisibilityChanged;
+                owner = null;
+                if (wakeSignal != null) wakeSignal.Set();
+                if (worker != null && worker != Thread.CurrentThread) worker.Join();
+                worker = null;
+                if (wakeSignal != null) wakeSignal.Dispose();
+                wakeSignal = null;
+                if (shot != null) shot.Dispose();
+                shot = null;
+                cachedWidth = 0;
+                cachedHeight = 0;
+            }
         }
 
-        private static void Loop(IntPtr hwnd, System.Windows.Controls.Image target, Dispatcher dispatcher)
+        private static void OnWindowVisibilityChanged(object sender, DependencyPropertyChangedEventArgs args)
         {
-            while (Thread.VolatileRead(ref running) == 1)
+            Interlocked.Exchange(ref visible, (bool)args.NewValue && Thread.VolatileRead(ref running) == 1 ? 1 : 0);
+            if (wakeSignal != null) wakeSignal.Set();
+        }
+
+        private static void Loop(IntPtr hwnd, System.Windows.Controls.Image target, Dispatcher dispatcher, int session)
+        {
+            var timerStarted = timeBeginPeriod(1) == 0;
+            if (timerStarted) Interlocked.Increment(ref timerBeginCalls);
+            try
             {
-                if (!Publish(hwnd)) continue;
-                if (Interlocked.CompareExchange(ref posted, 1, 0) != 0) continue;
+                var deadline = Stopwatch.GetTimestamp();
+                while (Thread.VolatileRead(ref running) == 1 && Thread.VolatileRead(ref generation) == session)
+                {
+                    if (Thread.VolatileRead(ref visible) == 0)
+                    {
+                        wakeSignal.WaitOne();
+                        deadline = Stopwatch.GetTimestamp();
+                        continue;
+                    }
+                    var now = Stopwatch.GetTimestamp();
+                    var wait = BackdropCadence.WaitMilliseconds(now, deadline);
+                    if (wait > 0)
+                    {
+                        wakeSignal.WaitOne(wait);
+                        continue;
+                    }
+                    if (Publish(hwnd) && Thread.VolatileRead(ref running) == 1
+                        && Thread.VolatileRead(ref generation) == session && Thread.VolatileRead(ref visible) == 1)
+                    {
+                        QueuePresent(target, dispatcher, session);
+                    }
+                    deadline = BackdropCadence.NextDeadline(deadline, Stopwatch.GetTimestamp());
+                }
+            }
+            finally
+            {
+                if (timerStarted)
+                {
+                    timeEndPeriod(1);
+                    Interlocked.Increment(ref timerEndCalls);
+                }
+            }
+        }
+
+        private static void QueuePresent(System.Windows.Controls.Image target, Dispatcher dispatcher, int session)
+        {
+            if (Interlocked.CompareExchange(ref posted, 1, 0) != 0) return;
+            if (dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                Interlocked.Exchange(ref posted, 0);
+                return;
+            }
+            try
+            {
                 dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(delegate
                 {
-                    try { Present(target); }
-                    finally { Interlocked.Exchange(ref posted, 0); }
+                    try
+                    {
+                        if (Thread.VolatileRead(ref running) == 1 && Thread.VolatileRead(ref generation) == session
+                            && Thread.VolatileRead(ref visible) == 1) Present(target);
+                    }
+                    finally
+                    {
+                        if (Thread.VolatileRead(ref generation) == session) Interlocked.Exchange(ref posted, 0);
+                    }
                 }));
+            }
+            catch (InvalidOperationException)
+            {
+                if (Thread.VolatileRead(ref generation) == session) Interlocked.Exchange(ref posted, 0);
             }
         }
 
@@ -114,6 +227,7 @@ namespace LightTodo.Widget
             {
                 shot.UnlockBits(data);
             }
+            Interlocked.Increment(ref publishedFrames);
             return true;
         }
 
