@@ -12,11 +12,13 @@ namespace LightTodo.Widget
     {
         public TranslateTransform FlowTransform { get; private set; }
         public bool AnimationsEnabled { get; private set; }
+        private AnimationClock flowClock;
 
         private LiquidGlassLayer()
         {
             IsHitTestVisible = false;
             FlowTransform = new TranslateTransform();
+            IsVisibleChanged += delegate { UpdateFlowVisibility(); };
 
             var spotlight = new Border
             {
@@ -107,9 +109,27 @@ namespace LightTodo.Widget
         {
             AnimationsEnabled = enabled;
             FlowTransform.BeginAnimation(TranslateTransform.XProperty, null);
+            flowClock = null;
             FlowTransform.X = 0;
-            if (!enabled) return;
-            FlowTransform.BeginAnimation(TranslateTransform.XProperty, CreateFlowAnimation());
+            if (enabled && IsVisible) StartFlow();
+        }
+
+        private void UpdateFlowVisibility()
+        {
+            if (!AnimationsEnabled) return;
+            if (!IsVisible)
+            {
+                if (flowClock != null) flowClock.Controller.Pause();
+                return;
+            }
+            if (flowClock == null) StartFlow();
+            else flowClock.Controller.Resume();
+        }
+
+        private void StartFlow()
+        {
+            flowClock = CreateFlowAnimation().CreateClock();
+            FlowTransform.ApplyAnimationClock(TranslateTransform.XProperty, flowClock);
         }
 
         public static DoubleAnimation CreateFlowAnimation()

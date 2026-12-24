@@ -22,7 +22,13 @@ namespace LightTodo.Widget
             {
                 if (source is ButtonBase || source is TextBoxBase || source is ScrollBar
                     || source is SortGrip || source is ResizeGrip) return false;
-                source = VisualTreeHelper.GetParent(source) ?? LogicalTreeHelper.GetParent(source);
+                var visual = source as Visual;
+                if (visual != null)
+                    source = VisualTreeHelper.GetParent(visual) ?? LogicalTreeHelper.GetParent(visual);
+                else if (source is FrameworkContentElement)
+                    source = LogicalTreeHelper.GetParent(source);
+                else
+                    source = null;
             }
             return true;
         }
