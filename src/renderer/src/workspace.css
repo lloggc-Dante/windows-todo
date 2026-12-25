@@ -1,14 +1,15 @@
 .app-shell {
-  --ink: #203752;
-  --muted: #536b84;
-  --blue: #3068c4;
-  --edge: 1px solid #718eae38;
+  --ink: #142239;
+  --muted: #425570;
+  --blue: #0067df;
+  --edge: 1px solid #3c52771f;
+  --lens: inset 0 1px 1px #ffffffec, inset 1px 0 2px #ffffff9c,
+    inset -1px -2px 3px #ffffff85, inset 0 -1px 7px #5071a11c, 0 4px 12px #30487912;
+  font-family: -apple-system, system-ui, "Microsoft YaHei UI", sans-serif;
   color: var(--ink);
   font-size: 14px;
   grid-template-columns: clamp(190px, 19vw, 240px) minmax(0, 1fr) clamp(288px, 29vw, 360px);
-  background: radial-gradient(ellipse at 0 10%, #d9ebfc, transparent 62%),
-    radial-gradient(ellipse at 94% 100%, #d9efed, transparent 60%),
-    linear-gradient(120deg, #f4f8fd, #eeedfa);
+  background: #d5e7ff url('./tide.svg?no-inline') center / 100% 100% no-repeat;
 }
 .app-shell .settings-toggle {
   position: static;
@@ -20,17 +21,18 @@
 }
 .app-shell .window-brand-dot { box-shadow: none; background: var(--blue); }
 .app-shell :is(.list-sidebar,.task-panel,.task-detail) {
-  box-shadow: 0 4px 16px #385d8410;
-  border: 1px solid #ffffffbb;
-  border-radius: 16px;
-  background: linear-gradient(155deg, #ffffff99, #ffffff55);
+  border-radius: 28px;
+  border: 1px solid #ffffff96;
+  backdrop-filter: blur(21px) saturate(135%);
+  background: linear-gradient(145deg, #ffffff9e, #ffffff54 46%, #f8fcff91);
+  box-shadow: var(--lens), 0 12px 32px #26447e12;
   min-width: 0;
 }
 .app-shell .task-panel {
-  background: linear-gradient(155deg, #fffffff0, #ffffffb8);
+  background: linear-gradient(155deg, #ffffffcb, #ffffff90 60%, #f8fcffae);
   padding: 20px clamp(15px, 2vw, 32px);
 }
-.app-shell .list-sidebar { display: flex; flex-direction: column; padding: 22px 12px 14px; }
+.app-shell .list-sidebar { display: flex; flex-direction: column; padding: 22px 12px 16px; }
 .app-shell .brand, .app-shell .task-detail h2 {
   font-size: 16px; line-height: 26px; letter-spacing: 0; margin: 0 0 16px; color: var(--ink);
 }
@@ -44,7 +46,7 @@
 }
 .app-shell .list-create button { width: 34px; font-size: 19px; }
 .app-shell .list-row input { min-width: 0; flex: 1; }
-.app-shell .list-row.selected { box-shadow: none; background: #ffffffbc; color: var(--blue); }
+.app-shell .list-row.selected { box-shadow: var(--lens); background: #ffffff95; color: #005bc6; }
 .app-shell .list-name { display: flex; align-items: center; gap: 9px; min-width: 0; color: inherit; }
 .list-name svg { flex: none; }
 .list-name span, .list-heading h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -52,16 +54,18 @@
 .app-shell .list-row:hover, .app-shell .list-create button:hover { background-color: #ffffff8c; }
 .list-heading, .progress { display: flex; align-items: center; gap: 8px; }
 .list-heading { justify-content: space-between; margin-bottom: 18px; }
-.list-heading h1 { margin: 0; font-size: 22px; line-height: 32px; }
+.list-heading h1 { margin: 0; font-size: 25px; line-height: 34px; letter-spacing: -.035em; }
 .progress { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .progress svg { stroke-width: 3; fill: none; color: var(--blue); }
-.app-shell .quick-add { background: #ffffffb0; box-shadow: none; border: var(--edge); margin-bottom: 14px; }
-.app-shell .quick-add button, .app-shell .save {
-  background: var(--blue); border: none; border-radius: 9px; box-shadow: none; color: white;
+.app-shell .quick-add { background: #ffffff78; border-radius: 28px; box-shadow: var(--lens); border: 1px solid #ffffffab; margin-bottom: 14px; }
+.app-shell .quick-add button, .app-shell .task-detail .detail-actions .save {
+  background: linear-gradient(170deg,#1286ff,#0063e4 74%);
+  border: 1px solid #ffffff52; border-radius: 99px; font-weight: 600;
+  box-shadow: inset 0 1px 2px #ffffff8c, inset 0 -2px 4px #064fba44, 0 4px 10px #007aff24; color: white;
 }
 .app-shell .task-item { background: none; border-color: transparent; box-shadow: none; gap: 13px; margin: 4px 0; }
 .app-shell .task-item:hover { background: #e5eef882; }
-.app-shell .task-item.selected { background: linear-gradient(110deg,#e2eeff,#edf5ff); box-shadow: none; border-color: #4475ba20; }
+.app-shell .task-item.selected { background: linear-gradient(115deg,#ffffffad,#c7e3ffab); box-shadow: var(--lens); border-color: #ffffff9c; }
 .app-shell .drag-handle { order: 1; margin-left: auto; opacity: 0; }
 .task-item:hover .drag-handle { opacity: 1; }
 .app-shell .task-copy { overflow-wrap: anywhere; font-size: 15px; line-height: 1.55; }
@@ -71,11 +75,11 @@
 .detail-scroll { min-height: 0; flex: 1; overflow-y: auto; padding: 18px 18px 12px; }
 .app-shell .task-detail label { color: var(--muted); font-size: 12px; margin: 9px 0 5px; }
 .app-shell :is(.task-detail,.list-sidebar) :is(input:not([type=checkbox]),textarea,.app-select-trigger) {
-  color: var(--ink); border: var(--edge); background: #ffffff96; padding: 8px 10px; border-radius: 9px;
+  color: var(--ink); border: var(--edge); background: #ffffff78; padding: 8px 12px; border-radius: 14px; box-shadow: inset 0 1px 1px #ffffffac;
 }
 .app-shell .detail-actions {
   flex: none; margin: 0; padding: 12px 18px;
-  background: #f6fbfcd9; backdrop-filter: blur(18px); border-top: var(--edge); z-index: 2;
+  background: transparent; border-top: 1px solid #ffffff80; z-index: 2;
 }
 .app-shell .task-detail .detail-actions .delete { flex: 0 0 68px; background: transparent; color: #a74955; border: none; }
 .app-shell .completion-history { margin-top: 14px; padding-top: 10px; border-top: var(--edge); }
@@ -86,3 +90,36 @@
   outline: 2px solid #6092dc; outline-offset: 2px;
 }
 .app-shell .quick-add input:focus-visible { outline: none; }
+
+.app-shell .window-titlebar { background: #ffffff20; border: none; }
+.app-shell .window-brand-dot { width: 14px; height: 14px; border: 3px solid white; box-shadow: 0 0 0 1px #007aff; }
+.app-shell .list-row, .app-shell .task-item { border-radius: 20px; }
+.app-shell .list-row:not(.selected) { color: #314660; }
+.app-shell .task-item.selected [data-task-title] { color: #0055bb; }
+.app-shell .complete-button { border: 1.6px solid #607692a1; width: 22px; height: 22px; }
+.app-shell .complete-button:hover { border-color: white; background: #007aff; }
+.app-shell .list-create button, .app-shell .task-detail .detail-actions .delete {
+  background: #ffffff66; box-shadow: var(--lens); border-radius: 99px;
+}
+.app-shell input[type=checkbox]:checked { background: #27b859; border-color: #25b756; }
+.app-shell .settings-backdrop { background: #192c4d30; backdrop-filter: blur(7px); }
+.app-shell .settings-panel {
+  background: linear-gradient(150deg,#ffffffee,#f4f9ffcf);
+  border: 1px solid #ffffffb5; border-radius: 30px; box-shadow: var(--lens), 0 20px 60px #18306729;
+}
+.app-shell .setting-row { border-color: #31416122; }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .app-shell { background: #eaf1fb; }
+  .app-shell :is(.list-sidebar,.task-panel,.task-detail,.settings-panel) {
+    background: white; backdrop-filter: none; box-shadow: none;
+  }
+}
+.app-shell .settings-panel .time-input-row input {
+  width: 82px; text-align: center; padding: 7px 12px; color: var(--blue);
+  font-variant-numeric: tabular-nums; border: 1px solid #ffffffb0;
+  background: #ffffff75; border-radius: 18px; box-shadow: var(--lens);
+}
+.app-shell :is(.time-input-row,.date-input-row) button, .app-shell .settings-panel header button {
+  border-radius: 50%; width: 36px; height: 36px; color: var(--muted);
+  box-shadow: var(--lens); background: #ffffff68;
+}

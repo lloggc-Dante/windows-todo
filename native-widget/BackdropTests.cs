@@ -16,6 +16,11 @@ namespace LightTodo.Widget
         public static void Run()
         {
             TestCadence();
+            var pixels = new byte[64 * 64 * 4];
+            for (int i = 0; i < 4096; i++) pixels[4 * i] = (byte)(i % 64 + i / 64);
+            RoundedBackdrop.RefractRim(pixels, 64, 64, 256);
+            Require(pixels[0] == 28 && pixels[4095 * 4] == 98, "rim sampling");
+            Require(pixels[4 * (32 * 64 + 32)] == 64, "centre unchanged");
             TestLifecycle();
         }
 

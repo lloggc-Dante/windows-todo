@@ -212,6 +212,7 @@ namespace LightTodo.Widget
                 var length = data.Stride * height;
                 if (scratch == null || scratch.Length != length) scratch = new byte[length];
                 Marshal.Copy(data.Scan0, scratch, 0, length);
+                RefractRim(scratch, width, height, data.Stride);
                 lock (Gate)
                 {
                     var swap = pixels;
@@ -252,6 +253,33 @@ namespace LightTodo.Widget
                 target.Source = bitmap;
             }
             bitmap.WritePixels(new Int32Rect(0, 0, width, height), buffer, stride, 0);
+        }
+
+        // Sample towards the centre along the bevel. Outside-in traversal keeps
+        // the source pixels intact and needs no extra full-frame allocation.
+        internal static unsafe void RefractRim(byte[] frame, int width, int height, int stride)
+        {
+            if (width < 1 || height < 1 || stride < 4L * width || (long)stride * height > frame.Length)
+                throw new ArgumentException("Invalid backdrop dimensions");
+            int rim = Math.Min(14, Math.Min(width, height) / 4);
+            fixed (byte* start = frame)
+            {
+                for (int i = 0; i < rim; i++)
+                {
+                    int shift = (rim - i) * (rim - i) / rim;
+                    if (shift == 0) break;
+                    int right = width - 1 - i;
+                    for (int y = 0; y < height; y++)
+                    {
+                        uint* row = (uint*)(start + y * stride);
+                        row[i] = row[i + shift];
+                        row[right] = row[right - shift];
+                    }
+                    int bottom = height - 1 - i;
+                    Buffer.BlockCopy(frame, (i + shift) * stride, frame, i * stride, width * 4);
+                    Buffer.BlockCopy(frame, (bottom - shift) * stride, frame, bottom * stride, width * 4);
+                }
+            }
         }
 
         private static unsafe void Blur(Bitmap bitmap, int radius)

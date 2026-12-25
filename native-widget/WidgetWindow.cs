@@ -98,11 +98,11 @@ namespace LightTodo.Widget
             layout.Children.Add(BuildComposer());
             BuildErrorBar(layout);
             shell.Child = layout;
-            root.Children.Add(shell);
 
             var liquid = LiquidGlassLayer.Create();
             liquid.SetAnimationsEnabled(GlassStyles.MotionEnabled);
             root.Children.Add(liquid);
+            root.Children.Add(shell);
             var innerEdge = new Border
             {
                 Margin = new Thickness(1),

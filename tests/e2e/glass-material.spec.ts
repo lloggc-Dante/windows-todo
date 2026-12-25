@@ -29,6 +29,15 @@ test('main window uses layered glass panels and a distinct selected task card', 
       expect(style.edge).toContain('rgba')
     }
 
+    const material = await main.locator('.app-shell').evaluate(async shell => {
+      const image = new Image()
+      const url = getComputedStyle(shell).backgroundImage.slice(5, -2)
+      image.src = url
+      await image.decode()
+      return getComputedStyle(shell.querySelector('.task-panel')!).backdropFilter
+    })
+    expect(material).toContain('blur(')
+
     const selected = await main.locator('.task-item.selected').evaluate(element => getComputedStyle(element).backgroundImage)
     const ordinary = await main.locator('.task-item:not(.selected)').evaluate(element => getComputedStyle(element).backgroundImage)
     expect(selected).not.toBe(ordinary)
