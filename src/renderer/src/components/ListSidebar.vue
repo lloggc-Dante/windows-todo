@@ -41,7 +41,7 @@ function removeList(id: string): void {
 
 <template>
   <aside class="list-sidebar">
-    <div class="brand">轻待办</div>
+    <h2 class="brand">我的清单</h2>
     <form class="list-create" @submit.prevent="createList">
       <input v-model="newName" aria-label="新清单名称" placeholder="新建清单" />
       <button type="submit" aria-label="添加清单">＋</button>
@@ -59,7 +59,10 @@ function removeList(id: string): void {
         </template>
         <template v-else>
           <button class="list-name" type="button" @click="emit('select', list.id)">
-            {{ list.name }}
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+              <path d="M7 5h10M7 10h10M7 15h10M3 5h.2M3 10h.2M3 15h.2"/>
+            </svg>
+            <span>{{ list.name }}</span>
           </button>
           <button class="icon-button" type="button" aria-label="重命名清单" @click="beginRename(list)">✎</button>
           <button class="icon-button" type="button" aria-label="删除清单" @click="removeList(list.id)">×</button>

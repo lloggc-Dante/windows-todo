@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { Task } from '../../../../shared/tasks'
 
 const props = defineProps<{
+  listName: string
   activeTasks: Task[]
   completedTasks: Task[]
   selectedTaskId: string | null
   showCompleted: boolean
 }>()
+const tasksTotal = computed(() => props.activeTasks.length + props.completedTasks.length)
 const emit = defineEmits<{
   add: [title: string]
   select: [id: string]
@@ -44,12 +46,23 @@ function drop(targetId: string, event: DragEvent): void {
 
 <template>
   <section class="task-panel">
+    <header class="list-heading">
+      <h1 :title="listName">{{ listName }}</h1>
+      <div v-if="tasksTotal" class="progress">
+        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" stroke="#dce6f4" />
+          <circle cx="12" cy="12" r="9" stroke="currentColor" pathLength="100"
+            :stroke-dasharray="(completedTasks.length / tasksTotal * 100) + ' 100'" transform="rotate(-90 12 12)" />
+        </svg>
+        已完成 {{ completedTasks.length }} / {{ tasksTotal }}
+      </div>
+    </header>
     <form class="quick-add" @submit.prevent="addTask">
       <input
         v-model="title"
         data-testid="quick-add-input"
         aria-label="添加任务"
-        placeholder="添加任务，回车保存"
+        placeholder="添加新任务"
       />
       <button type="submit">添加</button>
     </form>

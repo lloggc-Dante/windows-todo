@@ -10,6 +10,7 @@ function closeWindow(): void { void window.appApi.closeWindow() }
       <span class="window-brand-dot"></span>
       <span>轻待办</span>
     </div>
+    <slot />
     <div class="window-controls">
       <button type="button" aria-label="最小化" @click="minimize">−</button>
       <button type="button" aria-label="最大化或还原" @click="toggleMaximize">□</button>

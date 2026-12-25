@@ -90,54 +90,63 @@ function save(): void {
 <template>
   <aside class="task-detail">
     <template v-if="task">
-      <h2>任务详情</h2>
-      <label>清单</label>
-      <AppSelect
-        :model-value="task.listId"
-        :options="listOptions"
-        aria-label="所属清单"
-        @update:model-value="emit('move', task.id, $event)"
-      />
-      <label>标题</label>
-      <input v-model="draft.title" data-testid="task-title-input" />
-      <label>备注</label>
-      <textarea v-model="draft.notes" rows="5" placeholder="可选" />
-      <label>截止日期（可选）</label>
-      <DateField v-model="draft.date" data-testid="due-date-input" aria-label="截止日期" />
-      <label v-if="draft.date" class="inline-field">
-        <input v-model="draft.hasTime" type="checkbox" /> 指定时间
-      </label>
-      <TimeField v-if="draft.date && draft.hasTime" v-model="draft.time" aria-label="截止时间" />
-      <template v-if="draft.date">
-        <label>重复</label>
+      <div class="detail-scroll">
+        <h2>任务详情</h2>
+        <label>清单</label>
         <AppSelect
-          v-model="draft.recurrence"
-          :options="recurrenceOptions"
-          aria-label="重复规则"
-          @change="recurrenceDirty = true"
+          :model-value="task.listId"
+          :options="listOptions"
+          aria-label="所属清单"
+          @update:model-value="emit('move', task.id, $event)"
         />
-        <label>提醒</label>
-        <AppSelect
-          v-model="draft.reminder"
-          :options="reminderOptions"
-          aria-label="提醒时间"
-        />
-      </template>
-      <section class="completion-history" data-testid="completion-history">
-        <h3>完成历史</h3>
-        <p v-if="completions.length === 0">暂无完成记录</p>
-        <div v-for="completion in completions" :key="completion.id" class="history-item">
-          <span>{{ completion.occurrenceKey.replace('T', ' ') }}</span>
-          <small>{{ completion.completedAt.replace('T', ' ').slice(0, 16) }}</small>
-        </div>
-        <button v-if="completions.length > 0" type="button" class="undo-button" @click="emit('undo', task.id)">撤销最近完成</button>
-      </section>
+        <label>标题</label>
+        <input v-model="draft.title" data-testid="task-title-input" />
+        <label>备注</label>
+        <textarea v-model="draft.notes" rows="3" placeholder="添加备注…" />
+        <label>截止日期</label>
+        <DateField v-model="draft.date" data-testid="due-date-input" aria-label="截止日期" />
+        <label v-if="draft.date" class="inline-field">
+          <input v-model="draft.hasTime" type="checkbox" /> 指定时间
+        </label>
+        <TimeField v-if="draft.date && draft.hasTime" v-model="draft.time" aria-label="截止时间" />
+        <template v-if="draft.date">
+          <label>重复</label>
+          <AppSelect
+            v-model="draft.recurrence"
+            :options="recurrenceOptions"
+            aria-label="重复规则"
+            @change="recurrenceDirty = true"
+          />
+          <label>提醒</label>
+          <AppSelect
+            v-model="draft.reminder"
+            :options="reminderOptions"
+            aria-label="提醒时间"
+          />
+        </template>
+        <section class="completion-history" data-testid="completion-history">
+          <h3>完成历史</h3>
+          <p v-if="!completions.length">暂无完成记录</p>
+          <div v-for="completion in completions" :key="completion.id" class="history-item">
+            <span>{{ completion.occurrenceKey.replace('T', ' ') }}</span>
+            <small>{{ completion.completedAt.replace('T', ' ').slice(0, 16) }}</small>
+          </div>
+          <button v-if="completions.length > 0" type="button" class="undo-button" @click="emit('undo', task.id)">撤销最近完成</button>
+        </section>
+      </div>
       <div class="detail-actions">
         <button class="save" type="button" @click="save">保存</button>
         <button class="delete" type="button" @click="emit('remove', task.id)">删除</button>
       </div>
     </template>
-    <div v-else class="detail-placeholder">选择一个任务查看详情</div>
+    <div v-else class="detail-placeholder">
+      <svg width="56" height="56" viewBox="0 0 56 56" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <rect x="10" y="6" width="36" height="44" rx="8" fill="#ffffff80"/>
+        <path d="M19 19h18M19 27h11M19 35h6"/>
+        <circle cx="41" cy="40" r="11" fill="#edf5ff"/><path d="m36 40 4 4 6-8"/>
+      </svg>
+      选择一个任务查看详情
+    </div>
   </aside>
 </template>
 
