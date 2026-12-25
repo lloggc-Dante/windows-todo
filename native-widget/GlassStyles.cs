@@ -12,17 +12,17 @@ namespace LightTodo.Widget
     public static class GlassStyles
     {
         public static readonly bool MotionEnabled = SystemParameters.ClientAreaAnimation;
-        public static readonly SolidColorBrush Text = Brush("#142239");
-        public static readonly SolidColorBrush SecondaryText = Brush("#354963");
-        public static readonly SolidColorBrush Accent = Brush("#0067DF");
+        public static readonly SolidColorBrush Text = Brush("#26364E");
+        public static readonly SolidColorBrush SecondaryText = Brush("#61758C");
+        public static readonly SolidColorBrush Accent = Brush("#4C78D5");
         public static readonly SolidColorBrush Edge = Brush("#C8FFFFFF");
 
         public static LinearGradientBrush ShellBackground()
         {
             var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) };
-            brush.GradientStops.Add(new GradientStop(Color.FromArgb(174, 255, 255, 255), 0));
-            brush.GradientStops.Add(new GradientStop(Color.FromArgb(126, 238, 246, 255), 0.48));
-            brush.GradientStops.Add(new GradientStop(Color.FromArgb(155, 229, 244, 255), 1));
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb(13, 255, 255, 255), 0));
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb(5, 240, 248, 255), 0.48));
+            brush.GradientStops.Add(new GradientStop(Color.FromArgb(9, 214, 239, 255), 1));
             return brush;
         }
 
@@ -50,7 +50,7 @@ namespace LightTodo.Widget
             return new DropShadowEffect
             {
                 Color = Color.FromRgb(66, 105, 137),
-                Opacity = 0.07,
+                Opacity = 0.12,
                 BlurRadius = 14,
                 ShadowDepth = 2,
             };
@@ -60,7 +60,7 @@ namespace LightTodo.Widget
         {
             var style = new Style(typeof(Button));
             style.Setters.Add(new Setter(Control.ForegroundProperty, Text));
-            style.Setters.Add(new Setter(Control.BackgroundProperty, CardBackground(105)));
+            style.Setters.Add(new Setter(Control.BackgroundProperty, CardBackground(22)));
             style.Setters.Add(new Setter(Control.BorderBrushProperty, Edge));
             style.Setters.Add(new Setter(Control.BorderThicknessProperty, new Thickness(1)));
             style.Setters.Add(new Setter(FrameworkElement.CursorProperty, Cursors.Hand));

@@ -51,9 +51,8 @@ onUnmounted(() => {
 
 <template>
   <main class="app-shell" data-testid="app-shell">
-    <WindowTitlebar>
-      <button class="settings-toggle" data-testid="settings-toggle" type="button" aria-label="打开设置" @click="settingsOpen = true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg></button>
-    </WindowTitlebar>
+    <WindowTitlebar />
+    <button class="settings-toggle" data-testid="settings-toggle" type="button" aria-label="打开设置" @click="settingsOpen = true">⚙</button>
     <div v-if="error" class="error-banner" role="alert">{{ error }}</div>
     <ListSidebar
       :lists="lists"
@@ -64,7 +63,6 @@ onUnmounted(() => {
       @remove="store.deleteList"
     />
     <TaskList
-      :list-name="lists.find(list => list.id === selectedListId)?.name ?? '待办'"
       :active-tasks="activeTasks"
       :completed-tasks="completedTasks"
       :selected-task-id="selectedTaskId"
