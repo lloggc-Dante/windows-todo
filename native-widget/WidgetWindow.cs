@@ -450,10 +450,20 @@ namespace LightTodo.Widget
             try
             {
                 e.Handled = true;
+                var previousX = (int)Math.Round(Left);
+                var previousY = (int)Math.Round(Top);
                 DragMove();
-                Protocol.WriteEvent(new EventDto { Type = "moved", X = (int)Math.Round(Left), Y = (int)Math.Round(Top) });
+                ReportWindowMove(previousX, previousY);
             }
             catch (InvalidOperationException) { }
+        }
+
+        private void ReportWindowMove(int previousX, int previousY)
+        {
+            var x = (int)Math.Round(Left);
+            var y = (int)Math.Round(Top);
+            if (x == previousX && y == previousY) return;
+            Protocol.WriteEvent(new EventDto { Type = "moved", X = x, Y = y });
         }
 
         private void BeginResize(object sender, MouseButtonEventArgs e)
