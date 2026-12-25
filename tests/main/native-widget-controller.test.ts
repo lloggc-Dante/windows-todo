@@ -172,7 +172,7 @@ describe('NativeWidgetController', () => {
     const { controller, store, processes } = setup()
     controller.show()
     processes[0].emit('error', new Error('spawn failed'))
-    expect(store.getSetting('widgetVisible')).toBe('false')
+    expect(store.getSetting('widgetVisible')).toBe('true')
     controller.show()
     expect(processes).toHaveLength(2)
   })

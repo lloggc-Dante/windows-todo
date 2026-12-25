@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type Database from 'better-sqlite3'
 import { afterEach, describe, expect, it } from 'vitest'
-import { exportBackup, previewBackup, replaceFromBackup } from '../../src/main/backup'
+import { exportBackup, prepareRestore, previewBackup, replaceFromBackup } from '../../src/main/backup'
 import { createDatabase } from '../../src/main/db/database'
 import { TaskStore } from '../../src/main/db/task-store'
 
@@ -128,4 +128,23 @@ describe('backup date invariants', () => {
 
     await expect(previewBackup(target.db, filename)).rejects.toThrow('无效')
   })
+})
+
+it('restores the previewed data and keeps a usable local rollback copy', async () => {
+  const { db, store } = openStore()
+  const dir = tempDirectory()
+  const file = join(dir, 'import.json')
+  const safety = join(dir, 'before-restore.json')
+  store.createList('original')
+  await exportBackup(db, file)
+  const plan = await prepareRestore(file)
+  store.createList('later')
+  await exportBackup(db, file)
+  expect(() => plan.restore(db, join(dir, 'missing', 'copy.json'))).toThrow()
+  expect(store.listLists()).toHaveLength(2)
+  plan.restore(db, safety)
+  expect(store.listLists()).toHaveLength(1)
+  const rollback = await prepareRestore(safety)
+  rollback.restore(db, safety)
+  expect(store.listLists()).toHaveLength(2)
 })

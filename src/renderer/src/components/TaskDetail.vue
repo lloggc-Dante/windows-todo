@@ -45,7 +45,14 @@ const completions = ref<TaskCompletion[]>([])
 const recurrenceDirty = ref(false)
 let historyRequest = 0
 
-watch(() => props.task, async task => {
+watch(() => props.task, async (task, previous) => {
+  // A list refresh creates new objects even when the selected task has not changed.
+  if (task && previous && task.id === previous.id
+    && task.title === previous.title && task.notes === previous.notes
+    && task.dueLocal === previous.dueLocal && task.dueHasTime === previous.dueHasTime
+    && task.recurrenceRule === previous.recurrenceRule
+    && task.reminderOffsetMinutes === previous.reminderOffsetMinutes
+    && task.completedAt === previous.completedAt && task.updatedAt === previous.updatedAt) return
   draft.title = task?.title ?? ''
   draft.notes = task?.notes ?? ''
   draft.date = task?.dueLocal?.slice(0, 10) ?? ''

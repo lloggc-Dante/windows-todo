@@ -113,10 +113,10 @@ export class TaskStore {
     return rows.map(toTask)
   }
 
-  listAllTasks(): Task[] {
+  listReminderTasks(): Task[] {
     const rows = this.db.prepare(
       `SELECT * FROM tasks
-       ORDER BY list_id, completed_at IS NOT NULL, sort_order, completed_at DESC, created_at, id`,
+       WHERE completed_at IS NULL AND due_local IS NOT NULL AND reminder_offset_minutes IS NOT NULL`,
     ).all() as TaskRow[]
     return rows.map(toTask)
   }
@@ -194,7 +194,7 @@ export class TaskStore {
 
     if (!dueLocal && recurrenceRule) throw new Error('重复任务需要截止日期')
     if (!dueLocal && reminderOffsetMinutes !== null) throw new Error('提醒需要截止日期')
-    if (reminderOffsetMinutes !== null && reminderOffsetMinutes < 0) {
+    if (reminderOffsetMinutes !== null && (!Number.isSafeInteger(reminderOffsetMinutes) || reminderOffsetMinutes < 0)) {
       throw new Error('提醒偏移不能为负数')
     }
 
@@ -278,7 +278,12 @@ export class TaskStore {
       this.db.prepare(`
         UPDATE tasks SET due_local = ?, completed_at = NULL, updated_at = ? WHERE id = ?
       `).run(
-        task.recurrenceRule ? completion.occurrence_key : task.dueLocal,
+        // Editing the schedule starts a new series. Undo history without overwriting that edit.
+        task.recurrenceRule && task.dueLocal !== task.seriesStart
+          && !completion.occurrence_key.startsWith('floating:')
+          && completion.occurrence_key.includes('T') === task.dueHasTime
+          && (!task.seriesStart || completion.occurrence_key >= task.seriesStart)
+          ? completion.occurrence_key : task.dueLocal,
         new Date().toISOString(),
         taskId,
       )

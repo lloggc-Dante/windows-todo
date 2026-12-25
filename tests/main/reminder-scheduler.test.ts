@@ -169,3 +169,17 @@ describe('corrupt reminder isolation', () => {
     expect(notifier.taskNotifications.map(item => item.taskId)).toEqual([valid.id])
   })
 })
+
+it('leaves unchanged reminders untouched and removes cancelled ones', async () => {
+  const { db, store, scheduler } = setup()
+  const { id } = store.createTask(store.createList('L').id, 'T')
+  store.updateTask(id, { dueLocal: '2099-01-01', reminderOffsetMinutes: 0 })
+  await scheduler.reschedule()
+  const changes = () => db.prepare('SELECT total_changes()').pluck().get()
+  const before = changes()
+  await scheduler.reschedule()
+  expect(changes()).toEqual(before)
+  store.updateTask(id, { reminderOffsetMinutes: null })
+  await scheduler.reschedule()
+  expect(db.prepare('SELECT * FROM reminders').all()).toHaveLength(0)
+})

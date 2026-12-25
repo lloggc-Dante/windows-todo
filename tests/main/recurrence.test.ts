@@ -122,3 +122,15 @@ describe('COUNT regression', () => {
       .toBe(third?.completedAt)
   })
 })
+
+it('keeps a manually edited schedule when undoing the previous series', () => {
+  const store = openStore()
+  const { id } = store.createTask(store.createList('L').id, 'T')
+  store.updateTask(id, { dueLocal: '2030-01-01', recurrenceRule: 'FREQ=DAILY' })
+  store.completeTask(id, new Date(2030, 0, 1, 9))
+  const schedule = { dueLocal: '2030-01-02T10:00', dueHasTime: true }
+  store.updateTask(id, schedule)
+  expect(store.undoLatestCompletion(id)).toMatchObject({ ...schedule, seriesStart: schedule.dueLocal })
+  expect(store.listCompletions(id)).toHaveLength(0)
+  expect(store.completeTask(id, new Date(2030, 0, 2, 10))?.dueLocal).toBe('2030-01-03T10:00')
+})

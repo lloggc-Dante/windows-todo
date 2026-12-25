@@ -1,4 +1,6 @@
-import { readFile, stat, writeFile } from 'node:fs/promises'
+import { readFile, stat, writeFile, rename, unlink } from 'node:fs/promises'
+import { writeFileSync, renameSync, rmSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { BackupData, BackupFile, BackupPreview } from '../shared/backup'
 import type { List, Task, TaskCompletion } from '../shared/tasks'
@@ -41,7 +43,7 @@ function parseTask(value: unknown): Task {
     throw new Error('备份字段 task.sortOrder 无效')
   }
   if (item.reminderOffsetMinutes !== null
-    && (typeof item.reminderOffsetMinutes !== 'number' || !Number.isFinite(item.reminderOffsetMinutes))) {
+    && (typeof item.reminderOffsetMinutes !== 'number' || !Number.isSafeInteger(item.reminderOffsetMinutes) || item.reminderOffsetMinutes < 0)) {
     throw new Error('备份字段 task.reminderOffsetMinutes 无效')
   }
   const dueLocal = nullableText(item.dueLocal, 'task.dueLocal')
@@ -64,16 +66,22 @@ function parseTask(value: unknown): Task {
     updatedAt: text(item.updatedAt, 'task.updatedAt'),
   }
   assertLocalDateTime(task.dueLocal, task.dueHasTime)
+  if (task.seriesStart !== null) assertLocalDateTime(task.seriesStart, task.dueHasTime)
+  if (!task.dueLocal && (task.recurrenceRule || task.reminderOffsetMinutes !== null)) {
+    throw new Error('备份任务缺少截止日期')
+  }
   assertValidRecurrenceRule(task.recurrenceRule)
   return task
 }
 
 function parseCompletion(value: unknown): TaskCompletion {
   const item = record(value)
+  const key = text(item.occurrenceKey, 'completion.occurrenceKey')
+  if (key !== 'floating:' + item.taskId) assertLocalDateTime(key, key.includes('T'))
   return {
     id: text(item.id, 'completion.id'),
     taskId: text(item.taskId, 'completion.taskId'),
-    occurrenceKey: text(item.occurrenceKey, 'completion.occurrenceKey'),
+    occurrenceKey: key,
     completedAt: text(item.completedAt, 'completion.completedAt'),
   }
 }
@@ -97,6 +105,11 @@ function parseBackup(value: unknown): BackupFile {
   const settings: Record<string, string> = {}
   for (const [key, value] of Object.entries(record(data.settings))) {
     if (typeof value !== 'string') throw new Error('备份设置无效')
+    if (key === 'dateOnlyReminderTime' && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
+      throw new Error('默认提醒时间无效')
+    }
+    if (['closeToTray', 'autoStart', 'notificationsEnabled', 'widgetVisible'].includes(key)
+      && value !== 'true' && value !== 'false') throw new Error('备份设置无效')
     settings[key] = value
   }
 
@@ -124,7 +137,7 @@ async function readBackup(filename: string): Promise<BackupFile> {
   return parseBackup(JSON.parse(await readFile(filename, 'utf8')))
 }
 
-export async function exportBackup(db: Database.Database, filename: string): Promise<void> {
+function snapshot(db: Database.Database): string {
   const store = new TaskStore(db)
   const lists = store.listLists()
   const tasks = lists.flatMap(list => store.listTasks(list.id))
@@ -144,26 +157,61 @@ export async function exportBackup(db: Database.Database, filename: string): Pro
       settings: Object.fromEntries(rows.map(row => [row.key, row.value])),
     },
   }
-  await writeFile(filename, JSON.stringify(backup, null, 2), 'utf8')
+  const contents = JSON.stringify(backup, null, 2)
+  if (Buffer.byteLength(contents) > MAX_BACKUP_BYTES) throw new Error('备份文件过大')
+  return contents
+}
+
+export async function exportBackup(db: Database.Database, filename: string): Promise<void> {
+  const contents = db.transaction(() => snapshot(db))()
+  const temp = filename + '.' + randomUUID() + '.tmp'
+  try {
+    await writeFile(temp, contents, { flag: 'wx', flush: true })
+    await rename(temp, filename)
+  } finally {
+    await unlink(temp).catch(() => undefined)
+  }
 }
 
 export async function previewBackup(
   _db: Database.Database,
   filename: string,
 ): Promise<BackupPreview> {
+  return (await prepareRestore(filename)).preview
+}
+
+export async function prepareRestore(filename: string) {
   const backup = await readBackup(filename)
-  return {
+  const preview: BackupPreview = {
     exportedAt: backup.exportedAt,
     listCount: backup.data.lists.length,
     taskCount: backup.data.tasks.length,
     completionCount: backup.data.completions.length,
   }
+  return {
+    preview,
+    restore(db: Database.Database, safetyPath: string): void {
+      // Keep the snapshot and replacement in one write transaction.
+      db.transaction(() => {
+        const temp = safetyPath + '.' + randomUUID() + '.tmp'
+        try {
+          writeFileSync(temp, snapshot(db), { flag: 'wx', flush: true })
+          renameSync(temp, safetyPath)
+        } finally {
+          rmSync(temp, { force: true })
+        }
+        replaceData(db, backup.data)
+      }).immediate()
+    },
+  }
 }
 
 export async function replaceFromBackup(db: Database.Database, filename: string): Promise<void> {
   const backup = await readBackup(filename)
-  const data: BackupData = backup.data
+  replaceData(db, backup.data)
+}
 
+function replaceData(db: Database.Database, data: BackupData): void {
   db.transaction(() => {
     db.prepare('DELETE FROM reminders').run()
     db.prepare('DELETE FROM task_completions').run()

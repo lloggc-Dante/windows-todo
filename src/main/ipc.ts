@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import { join } from 'node:path'
-import { exportBackup, previewBackup, replaceFromBackup } from './backup'
+import { exportBackup, prepareRestore } from './backup'
 import type { AppSettings } from '../shared/contracts'
 import type { TaskPatch } from '../shared/tasks'
 import type { TaskStore } from './db/task-store'
@@ -61,7 +61,7 @@ export function registerTaskIpc(
   broadcast: (excludeSenderId?: number) => void = broadcastTasksChanged,
   applyWidgetSettings: () => void = () => undefined,
 ): void {
-  let pendingBackupPath: string | null = null
+  let pendingBackup: Awaited<ReturnType<typeof prepareRestore>> | null = null
   const ensureDefaultList = (): void => {
     if (store.listLists().length === 0) store.createList('我的待办')
   }
@@ -121,19 +121,20 @@ export function registerTaskIpc(
     return true
   })
   ipcMain.handle('backup:preview', async () => {
+    pendingBackup = null
     const result = await dialog.showOpenDialog(window, {
       title: '选择轻待办备份',
       properties: ['openFile'],
       filters: [{ name: 'JSON 备份', extensions: ['json'] }],
     })
     if (result.canceled || !result.filePaths[0]) return null
-    pendingBackupPath = result.filePaths[0]
-    return previewBackup(db, pendingBackupPath)
+    pendingBackup = await prepareRestore(result.filePaths[0])
+    return pendingBackup.preview
   })
   ipcMain.handle('backup:replace', async event => {
-    if (!pendingBackupPath) throw new Error('请先选择备份文件')
-    await replaceFromBackup(db, pendingBackupPath)
-    pendingBackupPath = null
+    if (!pendingBackup) throw new Error('请先选择备份文件')
+    pendingBackup.restore(db, join(app.getPath('userData'), 'before-restore.json'))
+    pendingBackup = null
     ensureDefaultList()
     integration.setCloseToTray(store.getSetting('closeToTray') !== 'false')
     integration.setAutoStart(store.getSetting('autoStart') === 'true')

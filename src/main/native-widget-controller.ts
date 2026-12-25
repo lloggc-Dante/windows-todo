@@ -104,20 +104,13 @@ export class NativeWidgetController {
     this.ready = false
     this.inputBuffer = ''
     process.stdout.on('data', chunk => this.readStdout(chunk))
-    process.on('error', error => {
-      if (this.process !== process) return
-      this.process = undefined
-      this.ready = false
-      this.options.settings.setSetting('widgetVisible', 'false')
-      console.error('原生贴片进程错误', error)
-    })
-    process.on('exit', () => {
+    const disconnected = (error?: Error): void => {
       if (this.process !== process) return
       this.process = undefined
       this.ready = false
       this.inputBuffer = ''
       if (!this.quitting && this.options.settings.getSetting('widgetVisible') !== 'false') {
-        console.error('原生贴片进程已退出')
+        console.error('原生贴片进程已退出', error ?? '')
         if (this.restartAttempts >= 1) return
         this.restartAttempts += 1
         const generation = ++this.restartGeneration
@@ -133,7 +126,9 @@ export class NativeWidgetController {
         if (this.options.scheduleRestart) this.options.scheduleRestart(restart)
         else setTimeout(restart, 1000)
       }
-    })
+    }
+    process.on('error', disconnected)
+    process.on('exit', () => disconnected())
   }
 
   private readStdout(chunk: Buffer | string): void {

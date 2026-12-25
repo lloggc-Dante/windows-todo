@@ -74,3 +74,15 @@ test('shows validation errors from task actions', async () => {
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('alert')).toContainText('任务标题不能为空')
 })
+
+test('retains a draft when another task changes', async () => {
+  const title = page.getByTestId('task-title-input')
+  await title.fill('未保存的草稿')
+  await page.evaluate(async () => {
+    const [list] = await window.appApi.listLists()
+    await window.appApi.createTask(list.id, '来自贴片')
+  })
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].webContents.send('tasks:changed'))
+  await expect(page.locator('[data-task-title]').filter({ hasText: '来自贴片' })).toBeVisible()
+  await expect(title).toHaveValue('未保存的草稿')
+})

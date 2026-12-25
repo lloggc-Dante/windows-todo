@@ -51,6 +51,7 @@ async function exportData(): Promise<void> {
 async function chooseBackup(): Promise<void> {
   busy.value = true
   try {
+    preview.value = null
     preview.value = await window.appApi.previewBackup()
     status.value = preview.value ? '请核对备份内容，导入将替换全部数据' : '已取消导入'
   } catch (reason) {
@@ -107,7 +108,7 @@ async function confirmImport(): Promise<void> {
       <details data-testid="advanced-settings" class="advanced-settings">
         <summary data-testid="advanced-toggle">高级与数据管理</summary>
         <div data-testid="advanced-backup-controls" class="backup-controls">
-          <p>备份仅在你主动操作时创建。导入会替换当前全部数据。</p>
+          <p>导入将替换全部数据。应用会在数据目录保留最近一次导入前的副本 before-restore.json。</p>
           <div class="backup-actions">
             <button type="button" :disabled="busy" @click="exportData">导出备份</button>
             <button type="button" :disabled="busy" @click="chooseBackup">导入备份</button>

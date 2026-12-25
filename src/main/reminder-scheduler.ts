@@ -113,25 +113,33 @@ export class ReminderScheduler {
 
   private syncSchedules(): void {
     const dateOnlyTime = this.store.getSetting('dateOnlyReminderTime') ?? '09:00'
-    const tasks = this.store.listAllTasks()
+    const tasks = this.store.listReminderTasks()
     const insert = this.db.prepare(`
       INSERT INTO reminders(id, task_id, occurrence_key, remind_at_utc)
       VALUES (?, ?, ?, ?)
       ON CONFLICT(task_id, occurrence_key) DO UPDATE SET
         remind_at_utc = excluded.remind_at_utc
-      WHERE reminders.status = 'pending'
+      WHERE reminders.status = 'pending' AND reminders.remind_at_utc <> excluded.remind_at_utc
     `)
 
     this.db.transaction(() => {
-      this.db.prepare("DELETE FROM reminders WHERE status = 'pending'").run()
+      this.db.prepare(`
+        DELETE FROM reminders WHERE status = 'pending' AND NOT EXISTS (
+          SELECT 1 FROM tasks WHERE id = reminders.task_id
+            AND due_local = reminders.occurrence_key AND completed_at IS NULL
+            AND reminder_offset_minutes IS NOT NULL
+        )
+      `).run()
       for (const task of tasks) {
+        let remindAt: string | null
         try {
-          const remindAt = reminderTime(task, dateOnlyTime)
-          if (remindAt && task.dueLocal) {
-            insert.run(crypto.randomUUID(), task.id, task.dueLocal, remindAt)
-          }
+          remindAt = reminderTime(task, dateOnlyTime)
         } catch {
+          this.db.prepare("DELETE FROM reminders WHERE task_id = ? AND status = 'pending'").run(task.id)
           continue
+        }
+        if (remindAt && task.dueLocal) {
+          insert.run(crypto.randomUUID(), task.id, task.dueLocal, remindAt)
         }
       }
     })()

@@ -71,9 +71,9 @@ export function nextOccurrence(task: Task, now = new Date()): Occurrence | null 
   const rule = rrulestr(task.recurrenceRule, {
     dtstart: seriesStart.date,
   })
-  const next = rule.between(after, until, false)[0]
+  const next = rule.after(after, false)
 
-  return next ? { local: formatLocal(next, task.dueHasTime), hasTime: task.dueHasTime } : null
+  return next && next < until ? { local: formatLocal(next, task.dueHasTime), hasTime: task.dueHasTime } : null
 }
 
 
