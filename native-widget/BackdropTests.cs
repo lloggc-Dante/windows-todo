@@ -16,6 +16,17 @@ namespace LightTodo.Widget
         public static void Run()
         {
             TestCadence();
+            var bytes = new byte[256];
+            var ptr = System.Runtime.InteropServices.Marshal.AllocHGlobal(bytes.Length);
+            try
+            {
+                System.Runtime.InteropServices.Marshal.Copy(bytes, 0, ptr, bytes.Length);
+                Require(RoundedBackdrop.CaptureChanged(ptr, bytes.Length), "first capture");
+                Require(!RoundedBackdrop.CaptureChanged(ptr, bytes.Length), "static content");
+                System.Runtime.InteropServices.Marshal.WriteByte(ptr, 255, 1);
+                Require(RoundedBackdrop.CaptureChanged(ptr, bytes.Length), "last pixel changed");
+            }
+            finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(ptr); }
             TestLifecycle();
         }
 
@@ -80,7 +91,9 @@ namespace LightTodo.Widget
                 Dispatcher.CurrentDispatcher.Invoke(DispatcherPriority.Background, new Action(delegate { }));
                 Require(target.Source != null, "可见窗口必须呈现最新玻璃帧");
                 var presentedSource = target.Source;
-                Thread.Sleep(50);
+                // Force a new frame even when the captured desktop is completely still.
+                window.Width = 72;
+                SpinWait.SpinUntil(() => ReadInt("posted") == 1, 1000);
                 Require(ReadInt("posted") == 1 && ReadBool("frameReady"), "关闭测试前必须保留一帧待处理回调");
 
                 window.Hide();

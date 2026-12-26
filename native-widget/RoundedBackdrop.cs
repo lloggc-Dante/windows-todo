@@ -38,7 +38,8 @@ namespace LightTodo.Widget
         private static int timerEndCalls;
         private static byte[] pixels;
         private static byte[] scratch;
-        private static byte[] blurTemp;
+        private static byte[] previousCapture;
+
         private static int pixelWidth;
         private static int pixelHeight;
         private static int pixelStride;
@@ -57,6 +58,19 @@ namespace LightTodo.Widget
 
         [DllImport("winmm.dll")]
         private static extern uint timeEndPeriod(uint period);
+
+        [DllImport("msvcrt.dll", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int memcmp(IntPtr a, byte[] b, UIntPtr count);
+
+        internal static bool CaptureChanged(IntPtr source, int length)
+        {
+            if (previousCapture == null || previousCapture.Length != length)
+                previousCapture = new byte[length];
+            else if (memcmp(source, previousCapture, (UIntPtr)(uint)length) == 0)
+                return false;
+            Marshal.Copy(source, previousCapture, 0, length);
+            return true;
+        }
 
         public static void Start(Window window, System.Windows.Controls.Image target)
         {
@@ -78,7 +92,7 @@ namespace LightTodo.Widget
                 var session = generation;
                 worker = new Thread(delegate () { Loop(hwnd, target, dispatcher, session); });
                 worker.IsBackground = true;
-                worker.Priority = ThreadPriority.AboveNormal;
+                worker.Priority = ThreadPriority.Normal;
                 window.IsVisibleChanged += OnWindowVisibilityChanged;
                 Interlocked.Exchange(ref running, 1);
                 try
@@ -115,6 +129,7 @@ namespace LightTodo.Widget
                 wakeSignal = null;
                 if (shot != null) shot.Dispose();
                 shot = null;
+                previousCapture = null;
                 cachedWidth = 0;
                 cachedHeight = 0;
             }
@@ -176,7 +191,7 @@ namespace LightTodo.Widget
             }
             try
             {
-                dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(delegate
+                dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(delegate
                 {
                     try
                     {
@@ -205,27 +220,21 @@ namespace LightTodo.Widget
             EnsureBitmaps(width, height);
             using (var graphics = Graphics.FromImage(shot))
                 graphics.CopyFromScreen(rect.Left, rect.Top, 0, 0, new System.Drawing.Size(width, height));
-            Blur(shot, BlurRadius);
-            var data = shot.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-            try
+            if (!Blur(shot))
             {
-                var length = data.Stride * height;
-                if (scratch == null || scratch.Length != length) scratch = new byte[length];
-                Marshal.Copy(data.Scan0, scratch, 0, length);
-                lock (Gate)
-                {
-                    var swap = pixels;
-                    pixels = scratch;
-                    scratch = swap;
-                    pixelWidth = width;
-                    pixelHeight = height;
-                    pixelStride = data.Stride;
-                    frameReady = true;
-                }
+                // Retry a pending frame if WPF was busy or the window was hidden.
+                lock (Gate) return frameReady;
             }
-            finally
+            // Format32bppArgb uses four bytes per pixel, with no row padding.
+            lock (Gate)
             {
-                shot.UnlockBits(data);
+                var swap = pixels;
+                pixels = scratch;
+                scratch = swap;
+                pixelWidth = width;
+                pixelHeight = height;
+                pixelStride = width * 4;
+                frameReady = true;
             }
             Interlocked.Increment(ref publishedFrames);
             return true;
@@ -240,21 +249,35 @@ namespace LightTodo.Widget
             lock (Gate)
             {
                 if (!frameReady || pixels == null) return;
-                frameReady = false;
-                buffer = pixels;
                 width = pixelWidth;
                 height = pixelHeight;
                 stride = pixelStride;
+                buffer = pixels;
             }
             if (bitmap == null || bitmap.PixelWidth != width || bitmap.PixelHeight != height)
             {
                 bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
                 target.Source = bitmap;
             }
-            bitmap.WritePixels(new Int32Rect(0, 0, width, height), buffer, stride, 0);
+            if (!bitmap.TryLock(new Duration(TimeSpan.Zero))) return;
+            try
+            {
+                lock (Gate)
+                {
+                    if (buffer != pixels || width != pixelWidth || height != pixelHeight) return;
+                    if (bitmap.BackBufferStride == stride)
+                        Marshal.Copy(buffer, 0, bitmap.BackBuffer, stride * height);
+                    else
+                        for (int row = 0; row < height; row++)
+                            Marshal.Copy(buffer, row * stride, IntPtr.Add(bitmap.BackBuffer, row * bitmap.BackBufferStride), stride);
+                    frameReady = false;
+                }
+                bitmap.AddDirtyRect(new Int32Rect(0, 0, width, height));
+            }
+            finally { bitmap.Unlock(); }
         }
 
-        private static unsafe void Blur(Bitmap bitmap, int radius)
+        private static unsafe bool Blur(Bitmap bitmap)
         {
             var width = bitmap.Width;
             var height = bitmap.Height;
@@ -262,15 +285,18 @@ namespace LightTodo.Widget
             try
             {
                 var stride = data.Stride;
+                if (stride != width * 4) throw new InvalidOperationException("Unexpected BGRA stride");
                 var length = stride * height;
-                if (blurTemp == null || blurTemp.Length != length) blurTemp = new byte[length];
+                if (!CaptureChanged(data.Scan0, length)) return false;
+                if (scratch == null || scratch.Length != length) scratch = new byte[length];
                 var source = (byte*)data.Scan0;
-                fixed (byte* temp = blurTemp)
+                fixed (byte* temp = scratch)
                 {
-                    Box(source, temp, width, height, stride, radius, true);
-                    Box(temp, source, width, height, stride, radius, false);
-                    Box(source, temp, width, height, stride, radius, true);
-                    Marshal.Copy(blurTemp, 0, (IntPtr)source, length);
+                    Box(source, temp, width, height, stride, true);
+                    Box(temp, source, width, height, stride, false);
+                    Box(source, temp, width, height, stride, true);
+                    // The last pass writes directly into the next presentation buffer.
+                    return true;
                 }
             }
             finally
@@ -279,9 +305,10 @@ namespace LightTodo.Widget
             }
         }
 
-        private static unsafe void Box(byte* source, byte* dest, int width, int height, int stride, int radius, bool horizontal)
+        private static unsafe void Box(byte* source, byte* dest, int width, int height, int stride, bool horizontal)
         {
-            var window = radius * 2 + 1;
+            const int radius = BlurRadius;
+            const int window = radius * 2 + 1;
             if (horizontal)
             {
                 for (var y = 0; y < height; y++)
@@ -362,6 +389,7 @@ namespace LightTodo.Widget
         {
             if (shot != null && cachedWidth == width && cachedHeight == height) return;
             if (shot != null) shot.Dispose();
+            previousCapture = null;
             shot = new Bitmap(width, height);
             cachedWidth = width;
             cachedHeight = height;
